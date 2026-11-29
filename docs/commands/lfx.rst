@@ -9,8 +9,12 @@ lfx
 .. program-output:: lftools-uv lfx --help
 
 The ``lfx`` commands talk to the LFX v2 API, where Linux Foundation
-project groups live as committees. Each committee keeps the name of the
-group it replaced as its SSO group name.
+project groups live as committees. A migrated group kept its LDAP group
+name as the committee's **name**. The service generates each SSO group
+name as ``<project slug>-<name>``, so the two differ: the group
+``example-gerrit-foo-committers`` of project ``example`` became a
+committee with that name and the SSO group name
+``example-example-gerrit-foo-committers``.
 
 Configuration
 =============
@@ -85,10 +89,24 @@ it, since it cannot travel in an HTTP header.
 Naming a committee
 ==================
 
-Commands that take a committee accept its UID or its SSO group name. lftools-uv
-reads a UUID as the UID, and anything else as an SSO group name, which
-must match one committee and no more; when it matches more, the error
-lists their UIDs.
+Commands that take a committee accept its UID, its SSO group name or
+its name, in that order of precedence. lftools-uv tries each in turn and
+stops at the first that matches:
+
+1. a UUID, taken as the UID without a lookup;
+2. a committee whose SSO group name equals the argument in full;
+3. a committee whose name equals the argument in full.
+
+An SSO group name wins over another committee whose name is
+the same string. When a step matches more than one committee, the
+command exits ``1`` and lists each candidate's UID, project and SSO group
+name rather than pick one: committee names repeat across projects, as
+every project may have a ``Technical Steering Committee``. Name the
+committee by its UID, or add ``--project SLUG``, which every command that
+takes a committee accepts. It limits steps 2 and 3 to that project's
+committees; a slug no visible project has exits ``3``. ``committee
+show`` prints both ``name`` and ``sso_group_name``, so you can see which
+one matched.
 
 The query service returns the committees the token may see and hides
 the rest. It also trails the committee service by a moment, so a lookup
@@ -115,9 +133,9 @@ Exit status
      - Usage error, such as a missing argument, an unknown option, or a
        category or join mode the committee service does not accept.
    * - ``3``
-     - No committee has that SSO group name, no project has that slug,
-       no member of the committee matches, or a read answered 404. A
-       committee or project the token cannot see looks the same.
+     - No step of the committee lookup matched, no project has that
+       slug, no member of the committee matches, or a read answered 404.
+       A committee or project the token cannot see looks the same.
 
 Results go to stdout and errors to stderr, so ``--json`` output pipes
 cleanly:
@@ -355,6 +373,23 @@ number of times before it gives up:
        sleep 2
    done
 
+A script that creates a missing group should first test for it with
+``committee show``, passing the same name and ``--project`` the
+creating step would. Exit ``3`` means no lookup step matched, so the
+group is missing; any other failure, such as ``1`` for a name more than
+one committee holds, must stop the script rather than lead to a create,
+which would add a second committee with a ``-2`` SSO group name:
+
+.. code-block:: bash
+
+   lftools-uv lfx committee show --project example gerrit-foo-committers >/dev/null
+   status=$?
+   if [ "$status" -eq 3 ]; then
+       lftools-uv lfx committee create --project example --name gerrit-foo-committers
+   elif [ "$status" -ne 0 ]; then
+       exit "$status"
+   fi
+
 From lfidapi create-group
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -508,7 +543,8 @@ committee.
 
 The ``yaml4info`` script, and the legacy ``ldap yaml4info`` command that
 runs it, print what ``lfx committee members GROUP --format info-yaml``
-prints, for the committee whose SSO group name is ``GROUP``.
+prints, for the committee ``GROUP`` names, looked up as
+`Naming a committee`_ describes.
 ``infofile create-info-file`` lists the same entries as the committers
 of the INFO file it creates. All three read committees rather than LDAP,
 so they need a token with the ``auditor`` relation on the committee, and
