@@ -15,7 +15,14 @@ import logging
 import os
 import shutil
 import sys
-from configparser import ConfigParser, InterpolationError, NoOptionError, NoSectionError
+from configparser import (
+    ConfigParser,
+    InterpolationError,
+    MissingSectionHeaderError,
+    NoOptionError,
+    NoSectionError,
+    ParsingError,
+)
 from pathlib import Path
 from typing import overload
 
@@ -73,10 +80,30 @@ LFTOOLS_CONFIG_FILE: str = get_lftools_config_file()
 
 
 def get_config() -> ConfigParser:
-    """Get the config object."""
+    """Get the config object.
+
+    A file that cannot be parsed raises the same error type, naming the
+    file and the line numbers at fault but not the lines themselves,
+    which may hold a password.
+    """
     config: ConfigParser = ConfigParser()  # noqa
-    _ = config.read(LFTOOLS_CONFIG_FILE)
+    try:
+        _ = config.read(LFTOOLS_CONFIG_FILE)
+    except ParsingError as e:
+        # from None: a chained traceback would print the original message.
+        raise _without_line_text(e) from None
     return config
+
+
+def _without_line_text(error: ParsingError) -> ParsingError:
+    """Return ``error`` rebuilt with each quoted line replaced."""
+    hidden = "<line not shown>"
+    if isinstance(error, MissingSectionHeaderError):
+        return MissingSectionHeaderError(error.source, error.lineno, hidden)
+    clean = ParsingError(error.source)
+    for lineno, _line in error.errors:
+        clean.append(lineno, hidden)
+    return clean
 
 
 def has_section(section: str) -> bool:

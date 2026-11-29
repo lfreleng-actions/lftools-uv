@@ -136,6 +136,9 @@ Exit status
      - No step of the committee lookup matched, no project has that
        slug, no member of the committee matches, or a read answered 404.
        A committee or project the token cannot see looks the same.
+       ``committee gerrit-bridge`` differs: it keeps ``3`` for a project
+       with no committee that has an SSO group, and exits ``1`` for any
+       LFX failure, an unknown slug or a 404 included.
 
 Results go to stdout and errors to stderr, so ``--json`` output pipes
 cleanly:
@@ -287,6 +290,107 @@ access to Gerrit.
 .. code-block:: bash
 
    lftools-uv lfx committee inactive gerrit.example.org/r example-gerrit-foo-committers
+
+committee gerrit-bridge
+-----------------------
+
+.. program-output:: lftools-uv lfx committee gerrit-bridge --help
+
+Lets a Gerrit site grant the same rights whichever group name the
+identity provider sends for a committee: the committee's ``name`` or
+its SSO group name. A committee migrated from LDAP kept the LDAP group
+name as its ``name``, and the site's access rules grant rights to
+``saml/<name>``. Its SSO group name, ``<project slug>-<name>``, is new.
+
+Gerrit's SAML module treats groups this way at each web login:
+
+- it maps each value of the group attribute to the internal group
+  ``saml/<value>``, creating that group when it does not exist;
+- it makes the user a direct member of those groups, and removes their
+  direct membership of every other ``saml/`` group;
+- it finds those groups by name, while access rules name groups by
+  UUID and count the members of included groups.
+
+So the command makes sure, for each committee, that
+``saml/<sso_group_name>`` exists and that ``saml/<name>`` includes it.
+While the identity provider sends the old names, users stay direct
+members of ``saml/<name>`` and the included group stays empty. Once it
+sends the SSO group names, users become direct members of
+``saml/<sso_group_name>``, every rule granting to ``saml/<name>``
+still reaches them through the include, and each login drops their
+stale direct membership of ``saml/<name>``. Neither switch, nor a
+switch back, needs any change in Gerrit: the command renames nothing
+and changes no access rule.
+
+``GERRIT_FQDN`` names the ``lftools.ini`` section that holds the site's
+``username``, ``password`` and ``endpoint``, as the ``gerrit`` commands
+use them. The command reads the project's committees as
+``committee list --project`` does and keeps those with an SSO group,
+then lists the site's groups in one request. For each committee, with
+``old`` as ``saml/<name>`` and ``new`` as ``saml/<sso_group_name>``, it
+prints one line per change:
+
+``create saml/<new>``
+   ``new`` does not exist. The command creates it as an internal
+   group, not visible to all, owned by ``Administrators``, with a
+   description naming the committee's UID and ``old``.
+
+``include saml/<new> in saml/<old>``
+   ``old`` does not include ``new`` yet.
+
+``ok saml/<new> in saml/<old>``
+   ``old`` already includes ``new``. A committee whose two names agree
+   prints ``ok saml/<name>`` alone, since it needs nothing.
+
+``missing saml/<old> (committee <UID>)``
+   ``old`` is not on the site, so the command does nothing for that
+   committee.
+
+After those it prints ``unnamed saml/<group>`` for each ``saml/`` group
+on the site that no committee names. The identity provider stops
+sending those once it switches, so their users lose what the groups
+grant at their next login.
+
+When ``new`` already exists with direct members, includes other groups,
+whose members ``old`` would then grant its rights to, or another group
+already includes it, a warning on stderr says so, the dry run included,
+and the command still adds the include.
+
+Without ``--apply`` the command is a dry run: it prints the plan and
+writes nothing. With ``--apply`` it makes each change as it prints its
+line, so a second run makes no change and prints ``ok`` lines in
+place of ``create`` and ``include``. It adds and nothing else: it never
+removes a group, a member or an include. ``--json`` prints the plan or
+the result as a JSON array instead, one object per line, holding
+``action``, ``group``, ``include_in``, ``committee_uid``,
+``committee_name``, ``applied`` and ``notes``.
+
+It exits ``0`` when complete and ``3`` when the project has no
+committee with an SSO group. Any LFX or Gerrit failure exits ``1``, a
+project slug that matches no project or an LFX read that answers 404
+included; a Gerrit failure part way through comes after the lines for
+the changes already made, a group created before a failed include
+among them, which stay made. Neither the Gerrit password nor the LFX
+token appears in the output, the ``--json`` output, an LFX error and
+the log included, the request log ``--debug`` enables too. Where the
+password turns up, as written or URL-encoded, such as in a group name,
+in the request path a refused redirect's error quotes or in a project
+slug an error quotes, backslashes included, the command prints
+``<redacted>`` in its place. It does not log Gerrit's error
+responses, which may echo the credentials sent. An ``lftools.ini``
+that Python's ``configparser`` cannot read stops every ``lftools-uv``
+command with an error naming the file and the line numbers at fault,
+never the lines themselves, which may hold a password.
+
+Run it on every Gerrit site of the project before the identity
+provider changes the group attribute, a dry run first, and again after
+adding committees. It works on any Gerrit site that uses the SAML group
+sync, whether it runs on a VM or on Kubernetes.
+
+.. code-block:: bash
+
+   lftools-uv lfx committee gerrit-bridge --project example gerrit.example.org
+   lftools-uv lfx committee gerrit-bridge --project example gerrit.example.org --apply
 
 committee create
 ----------------

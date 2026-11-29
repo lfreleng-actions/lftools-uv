@@ -22,6 +22,7 @@ from lftools_uv.typer_apps.lfx.committee import (
     committee_show,
     handle_lfx_error,
 )
+from lftools_uv.typer_apps.lfx.gerrit_bridge import committee_gerrit_bridge
 from lftools_uv.typer_apps.lfx.inactive import committee_inactive
 
 __all__ = [
@@ -30,6 +31,7 @@ __all__ = [
     "committee_add_member",
     "committee_app",
     "committee_create",
+    "committee_gerrit_bridge",
     "committee_inactive",
     "committee_invite",
     "committee_list",
