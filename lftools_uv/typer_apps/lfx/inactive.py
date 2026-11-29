@@ -31,7 +31,13 @@ from lftools_uv.api.endpoints.lfx.members import full_name
 from lftools_uv.gerrit_rest import GerritRestAPI
 from lftools_uv.output import echo
 from lftools_uv.typer_apps.lfx.apps import committee_app
-from lftools_uv.typer_apps.lfx.committee import EXIT_ERROR, MEMBERS_FORBIDDEN_HINT, handle_lfx_error
+from lftools_uv.typer_apps.lfx.committee import (
+    COMMITTEE_HELP,
+    EXIT_ERROR,
+    MEMBERS_FORBIDDEN_HINT,
+    PROJECT_SCOPE_HELP,
+    handle_lfx_error,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -204,7 +210,8 @@ def committee_inactive(
     gerrit_url: str = typer.Argument(
         ..., help="Gerrit host and path, such as gerrit.example.org/r; https:// is optional."
     ),
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
+    project: str | None = typer.Option(None, "--project", help=PROJECT_SCOPE_HELP),
     months: int = typer.Option(
         DEFAULT_MONTHS, "--months", min=1, help="How many months back a change counts as recent activity."
     ),
@@ -219,7 +226,7 @@ def committee_inactive(
     rest = gerrit_client(gerrit_url)
     try:
         client = LfxClient()
-        members = get_committee_members(client, resolve_committee_uid(client, committee))
+        members = get_committee_members(client, resolve_committee_uid(client, committee, project=project))
     except LfxError as exc:
         raise handle_lfx_error(exc, MEMBERS_FORBIDDEN_HINT) from None
 
@@ -250,10 +257,10 @@ def committee_inactive(
 
 def _console_script(
     gerrit_url: str = typer.Argument(..., help="Gerrit host and path, such as gerrit.example.org/r."),
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
 ) -> None:
     """Report when each committee member last owned or reviewed a Gerrit change."""
-    committee_inactive(gerrit_url, committee, months=DEFAULT_MONTHS, json_output=False)
+    committee_inactive(gerrit_url, committee, project=None, months=DEFAULT_MONTHS, json_output=False)
 
 
 def main() -> None:

@@ -69,6 +69,12 @@ SHOW_FIELDS = (
     "total_members",
 )
 
+#: Help for every committee argument.
+COMMITTEE_HELP = "Committee UID, SSO group name or name, tried in that order."
+
+#: Help for the ``--project`` option of every command that takes a committee.
+PROJECT_SCOPE_HELP = "Project slug; look for the committee among that project's committees only."
+
 FORBIDDEN_HINT = "the token may be missing, expired or without access to this committee, or the committee may not exist"
 
 MEMBERS_FORBIDDEN_HINT = (
@@ -125,13 +131,14 @@ def _format_value(value: Any) -> str:
 
 @committee_app.command("show")
 def committee_show(
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
+    project: str | None = typer.Option(None, "--project", help=PROJECT_SCOPE_HELP),
     json_output: bool = typer.Option(False, "--json", help="Print the API response body as JSON."),
 ) -> None:
     """Show one committee."""
     try:
         client = LfxClient()
-        body = show_committee(client, committee)
+        body = show_committee(client, committee, project=project)
     except LfxError as exc:
         raise handle_lfx_error(exc) from None
 
@@ -177,7 +184,8 @@ def committee_list(
 
 @committee_app.command("members")
 def committee_members(
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
+    project: str | None = typer.Option(None, "--project", help=PROJECT_SCOPE_HELP),
     output_format: MemberFormat | None = typer.Option(
         None, "--format", help="Output format: text (the default), csv or info-yaml."
     ),
@@ -194,7 +202,7 @@ def committee_members(
     output_format = output_format or MemberFormat.TEXT
     try:
         client = LfxClient()
-        uid = resolve_committee_uid(client, committee)
+        uid = resolve_committee_uid(client, committee, project=project)
         members = get_committee_members(client, uid)
         group = ""
         if output_format is MemberFormat.CSV:
@@ -347,7 +355,8 @@ def _undo_add(
 
 @committee_app.command("add-member")
 def committee_add_member(
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
+    project: str | None = typer.Option(None, "--project", help=PROJECT_SCOPE_HELP),
     email: str = typer.Option(
         ..., "--email", help="Email address of the person to add; the service finds their LF account by it."
     ),
@@ -374,7 +383,7 @@ def committee_add_member(
         raise typer.BadParameter("must name an LFID, not be empty", param_hint="'--username'")
     try:
         client = LfxClient()
-        uid = resolve_committee_uid(client, committee, scrub=hide_emails)
+        uid = resolve_committee_uid(client, committee, project=project, scrub=hide_emails)
     except LfxError as exc:
         raise _membership_error(exc, WRITER_FORBIDDEN_HINT, EXIT_NOT_FOUND) from None
 
@@ -408,7 +417,8 @@ def committee_add_member(
 
 @committee_app.command("remove-member")
 def committee_remove_member(
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
+    project: str | None = typer.Option(None, "--project", help=PROJECT_SCOPE_HELP),
     username: str | None = typer.Option(None, "--username", help="Username (LFID) of the member to remove."),
     email: str | None = typer.Option(None, "--email", help="Email address of the member to remove."),
     member_uid: str | None = typer.Option(None, "--member-uid", help="UID of the member to remove."),
@@ -429,7 +439,7 @@ def committee_remove_member(
         raise typer.BadParameter(msg)
     try:
         client = LfxClient()
-        uid = resolve_committee_uid(client, committee, scrub=hide_emails)
+        uid = resolve_committee_uid(client, committee, project=project, scrub=hide_emails)
         members = [] if member_uid is not None else get_committee_members(client, uid)
     except LfxError as exc:
         raise _membership_error(exc, MEMBERS_FORBIDDEN_HINT, EXIT_NOT_FOUND) from None
@@ -457,7 +467,8 @@ def committee_remove_member(
 
 @committee_app.command("invite")
 def committee_invite(
-    committee: str = typer.Argument(..., help="Committee UID, or its SSO group name."),
+    committee: str = typer.Argument(..., help=COMMITTEE_HELP),
+    project: str | None = typer.Option(None, "--project", help=PROJECT_SCOPE_HELP),
     email: str = typer.Argument(..., help="Email address to invite."),
     json_output: bool = typer.Option(False, "--json", help="Print the invite object as JSON."),
 ) -> None:
@@ -467,7 +478,7 @@ def committee_invite(
     """
     try:
         client = LfxClient()
-        uid = resolve_committee_uid(client, committee, scrub=hide_emails)
+        uid = resolve_committee_uid(client, committee, project=project, scrub=hide_emails)
     except LfxError as exc:
         raise _membership_error(exc, INVITER_FORBIDDEN_HINT, EXIT_NOT_FOUND) from None
     try:

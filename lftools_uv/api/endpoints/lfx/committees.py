@@ -3,7 +3,8 @@
 """Committee lookup, reads and creation against the LFX v2 API.
 
 Every ``lfx`` command that takes a committee resolves it through
-:func:`resolve_committee_uid`, which accepts a UID or an SSO group name.
+:func:`resolve_committee_uid`, which accepts a UID, an SSO group name or
+a committee name.
 """
 
 from __future__ import annotations
@@ -85,57 +86,122 @@ def query_resources(client: LfxClient, params: dict[str, str]) -> list[dict[str,
         page_params = {**params, "page_token": page_token}
 
 
+def _committee_data(
+    resources: list[dict[str, Any]], field: str | None = None, value: str | None = None
+) -> list[dict[str, Any]]:
+    """Return the ``data`` of each committee in ``resources`` with a UID, once per UID.
+
+    With ``field``, only committees whose ``field`` is exactly ``value``
+    count. That filter runs before the UID check, so a record a query
+    repeats with another value cannot hide the one that matches.
+    """
+    committees: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for resource in resources:
+        data = resource.get("data")
+        if not isinstance(data, dict):
+            continue
+        if field is not None and data.get(field) != value:
+            continue
+        uid = data.get("uid")
+        if not isinstance(uid, str) or not uid or uid in seen:
+            continue
+        seen.add(uid)
+        committees.append(data)
+    return committees
+
+
+def _find_committees(client: LfxClient, params: dict[str, str], field: str, value: str) -> list[dict[str, Any]]:
+    """Return the committees a query finds whose ``field`` is exactly ``value``.
+
+    The exact match runs here, so a query that matches loosely never
+    yields a committee with another value.
+
+    :raises LfxNotFoundError: The query service answered 404.
+    :raises LfxAPIError: Any other failure.
+    """
+    resources = _query_or_not_found(client, {"type": "committee", **params}, INVISIBLE_NOTE)
+    return _committee_data(resources, field, value)
+
+
 def find_committee_uids(client: LfxClient, sso_group_name: str) -> list[str]:
     """Return the UIDs of the committees whose SSO group name is exactly this one.
 
     :raises LfxNotFoundError: The query service answered 404.
     :raises LfxAPIError: Any other failure.
     """
-    try:
-        resources = query_resources(client, {"type": "committee", "tags": f"sso_group_name:{sso_group_name}"})
-    except LfxAPIError as exc:
-        if exc.status == 404:
-            msg = f"{exc}; {INVISIBLE_NOTE}"
-            raise LfxNotFoundError(msg) from None
-        raise
-    uids: list[str] = []
-    for resource in resources:
-        data = resource.get("data")
-        if not isinstance(data, dict) or data.get("sso_group_name") != sso_group_name:
-            continue
-        uid = data.get("uid")
-        if isinstance(uid, str) and uid and uid not in uids:
-            uids.append(uid)
-    return uids
+    params = {"tags": f"sso_group_name:{sso_group_name}"}
+    return [data["uid"] for data in _find_committees(client, params, "sso_group_name", sso_group_name)]
 
 
-def resolve_committee_uid(client: LfxClient, committee: str, *, scrub: Callable[[str], str] | None = None) -> str:
-    """Return the UID of a committee named by UID or SSO group name.
+def find_committees_by_name(client: LfxClient, name: str) -> list[dict[str, Any]]:
+    """Return the ``data`` of every committee whose name is exactly ``name``.
 
-    A UUID is taken as the UID without a request. Anything else is an
-    SSO group name, which must match exactly one committee.
+    The query service's ``name`` parameter also matches names that only
+    start with or resemble ``name``; those are dropped.
 
-    :arg scrub: Applied to the name before an error quotes it; the
-        lookup itself uses the name as given.
-    :raises LfxNotFoundError: No visible committee has the name, or the
-        query service answered 404.
-    :raises LfxAmbiguityError: More than one committee has the name.
+    :raises LfxNotFoundError: The query service answered 404.
+    :raises LfxAPIError: Any other failure.
+    """
+    return _find_committees(client, {"name": name}, "name", name)
+
+
+def _describe(data: dict[str, Any]) -> str:
+    """Return a committee's UID, project slug and SSO group name, for an ambiguity error."""
+    project = data.get("project_slug") or data.get("project_uid") or "unknown"
+    sso_group_name = data.get("sso_group_name") or "none"
+    return f"{data.get('uid')} (project {project}, SSO group name {sso_group_name})"
+
+
+def resolve_committee_uid(
+    client: LfxClient,
+    committee: str,
+    *,
+    project: str | None = None,
+    scrub: Callable[[str], str] | None = None,
+) -> str:
+    """Return the UID of a committee named by UID, SSO group name or name.
+
+    Tries, in order, stopping at the first that matches: a UUID, taken
+    as the UID without a request; an exact SSO group name; an exact
+    committee name. A step that matches more than one committee raises
+    rather than picking one, since committee names repeat across
+    projects.
+
+    :arg project: Slug of the project whose committees alone the SSO
+        group name and name steps search.
+    :arg scrub: Applied to the name, the project slug and the candidates
+        before an error quotes them; the lookup itself uses them as given.
+    :raises LfxNotFoundError: No step matched, ``project`` names no
+        visible project, or the query service answered 404.
+    :raises LfxAmbiguityError: A step matched more than one committee,
+        or ``project`` matched more than one project.
     """
     if is_uuid(committee):
         return committee.lower()
-    uids = find_committee_uids(client, committee)
+    scoped: list[dict[str, Any]] | None = None
+    if project is not None:
+        scoped = _project_committee_resources(client, project, scrub=scrub)
     # Redact and scrub before quoting: repr() would escape a backslash in
     # the token or in an address, and the escaped form would no longer match.
-    shown = client.redact(committee)
-    if scrub is not None:
-        shown = scrub(shown)
-    if not uids:
-        msg = f"no committee has the SSO group name {shown!r}; {INVISIBLE_NOTE}"
-        raise LfxNotFoundError(msg)
-    if len(uids) > 1:
-        msg = f"{len(uids)} committees have the SSO group name {shown!r}: {client.redact(', '.join(uids))}"
-        raise LfxAmbiguityError(msg)
-    return uids[0]
+    shown = _shown(client, committee, scrub)
+    for field, label in (("sso_group_name", "SSO group name"), ("name", "name")):
+        if scoped is not None:
+            matches = _committee_data(scoped, field, committee)
+        elif field == "sso_group_name":
+            params = {"tags": f"sso_group_name:{committee}"}
+            matches = _find_committees(client, params, field, committee)
+        else:
+            matches = find_committees_by_name(client, committee)
+        if len(matches) == 1:
+            return str(matches[0]["uid"])
+        if matches:
+            candidates = _shown(client, "; ".join(_describe(data) for data in matches), scrub)
+            msg = f"{len(matches)} committees have the {label} {shown!r}: {candidates}; name one by its UID"
+            raise LfxAmbiguityError(msg)
+    where = f" in project {_shown(client, project, scrub)!r}" if project is not None else ""
+    msg = f"no committee{where} has the SSO group name or name {shown!r}; {INVISIBLE_NOTE}"
+    raise LfxNotFoundError(msg)
 
 
 def get_committee(client: LfxClient, uid: str) -> dict[str, Any]:
@@ -158,9 +224,9 @@ def get_committee(client: LfxClient, uid: str) -> dict[str, Any]:
     return body
 
 
-def show_committee(client: LfxClient, committee: str) -> dict[str, Any]:
-    """Resolve a committee by UID or SSO group name and read it."""
-    return get_committee(client, resolve_committee_uid(client, committee))
+def show_committee(client: LfxClient, committee: str, *, project: str | None = None) -> dict[str, Any]:
+    """Resolve a committee as :func:`resolve_committee_uid` does and read it."""
+    return get_committee(client, resolve_committee_uid(client, committee, project=project))
 
 
 def _query_or_not_found(client: LfxClient, params: dict[str, str], note: str) -> list[dict[str, Any]]:
@@ -174,9 +240,17 @@ def _query_or_not_found(client: LfxClient, params: dict[str, str], note: str) ->
         raise
 
 
-def find_project_uid(client: LfxClient, slug: str) -> str:
+def _shown(client: LfxClient, value: str, scrub: Callable[[str], str] | None) -> str:
+    """Return ``value`` redacted and scrubbed, ready for an error to quote."""
+    shown = client.redact(value)
+    return shown if scrub is None else scrub(shown)
+
+
+def find_project_uid(client: LfxClient, slug: str, *, scrub: Callable[[str], str] | None = None) -> str:
     """Return the UID of the project whose slug is exactly ``slug``.
 
+    :arg scrub: Applied to the slug and the UIDs before an error quotes
+        them; the lookup itself uses the slug as given.
     :raises LfxNotFoundError: No visible project has the slug, or the
         query service answered 404.
     :raises LfxAmbiguityError: More than one project has the slug.
@@ -191,12 +265,12 @@ def find_project_uid(client: LfxClient, slug: str) -> str:
         uid = data.get("uid")
         if isinstance(uid, str) and uid and uid not in uids:
             uids.append(uid)
-    shown = client.redact(slug)
+    shown = _shown(client, slug, scrub)
     if not uids:
         msg = f"no project has the slug {shown!r}; {note}"
         raise LfxNotFoundError(msg)
     if len(uids) > 1:
-        msg = f"{len(uids)} projects have the slug {shown!r}: {client.redact(', '.join(uids))}"
+        msg = f"{len(uids)} projects have the slug {shown!r}: {_shown(client, ', '.join(uids), scrub)}"
         raise LfxAmbiguityError(msg)
     return uids[0]
 
@@ -218,20 +292,20 @@ def list_project_committees(client: LfxClient, slug: str) -> list[dict[str, Any]
     :raises LfxAmbiguityError: As :func:`find_project_uid`.
     :raises LfxAPIError: Any other failure.
     """
-    find_project_uid(client, slug)
-    resources = _query_or_not_found(client, {"type": "committee", "tags": f"project_slug:{slug}"}, INVISIBLE_NOTE)
-    committees: list[dict[str, Any]] = []
-    seen: set[str] = set()
-    for resource in resources:
-        data = resource.get("data")
-        if not isinstance(data, dict):
-            continue
-        uid = data.get("uid")
-        if not isinstance(uid, str) or not uid or uid in seen:
-            continue
-        seen.add(uid)
-        committees.append(data)
-    return sorted(committees, key=_name_key)
+    return sorted(_committee_data(_project_committee_resources(client, slug)), key=_name_key)
+
+
+def _project_committee_resources(
+    client: LfxClient, slug: str, *, scrub: Callable[[str], str] | None = None
+) -> list[dict[str, Any]]:
+    """Return the committee resources of the project with ``slug``, as the query service lists them.
+
+    :raises LfxNotFoundError: As :func:`find_project_uid`.
+    :raises LfxAmbiguityError: As :func:`find_project_uid`.
+    :raises LfxAPIError: Any other failure.
+    """
+    find_project_uid(client, slug, scrub=scrub)
+    return _query_or_not_found(client, {"type": "committee", "tags": f"project_slug:{slug}"}, INVISIBLE_NOTE)
 
 
 def create_committee(client: LfxClient, body: dict[str, Any]) -> dict[str, Any]:
@@ -257,6 +331,7 @@ __all__ = [
     "JOIN_MODES",
     "create_committee",
     "find_committee_uids",
+    "find_committees_by_name",
     "find_project_uid",
     "get_committee",
     "is_uuid",
