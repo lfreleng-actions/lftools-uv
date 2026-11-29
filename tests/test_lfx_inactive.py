@@ -310,3 +310,19 @@ def test_console_script_takes_two_arguments(
     out = capsys.readouterr().out
     assert exc.value.code == 0
     assert [line for line in out.splitlines() if line.startswith("  ")] == EXPECTED_LINES
+
+
+@pytest.mark.xfail(strict=True, reason="committee name lookup not implemented yet")
+def test_unknown_project_slug_exits_3(rsps: responses.RequestsMock) -> None:
+    rsps.get(
+        f"{BASE}/query/resources",
+        json={"resources": [], "page_token": None},
+        match=[matchers.query_param_matcher({"v": "1", "type": "project", "filters": "slug:example"})],
+    )
+
+    code, out, err = run("lfx", "committee", "inactive", GERRIT, GROUP, "--project", "example")
+
+    assert code == 3
+    assert out == ""
+    assert "no project has the slug" in err
+    assert len(rsps.calls) == 1

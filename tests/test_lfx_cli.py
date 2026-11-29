@@ -1437,3 +1437,149 @@ def test_invite_conflict_exits_1(write_rsps: responses.RequestsMock) -> None:
     assert "HTTP 409" in err
     assert "a pending invite already exists" in err
     assert EMAIL not in err
+
+
+# Naming a committee by its name
+
+NAME_PENDING = "committee name lookup not implemented yet"
+LDAP_NAME = "example-sc-gerrit-foo-committers"
+
+
+@pytest.fixture
+def lookup_rsps() -> Iterator[responses.RequestsMock]:
+    """Mock the API without failing teardown on a lookup step the code does not reach."""
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
+        yield mock
+
+
+def add_lookup(rsps: responses.RequestsMock, params: dict[str, str], committees: list[dict[str, object]]) -> None:
+    """Answer one committee query, matched on ``params``, with ``committees``."""
+    rsps.get(
+        f"{BASE}/query/resources",
+        json={
+            "resources": [{"type": "committee", "id": f"committee:{data['uid']}", "data": data} for data in committees],
+            "page_token": None,
+        },
+        match=[matchers.query_param_matcher({"v": "1", "type": "committee", **params})],
+    )
+
+
+def migrated(uid: str, project_slug: str = SLUG) -> dict[str, object]:
+    """Return a migrated committee: its name is the LDAP group name, its SSO group name has the slug in front."""
+    return {
+        **COMMITTEE,
+        "uid": uid,
+        "name": LDAP_NAME,
+        "project_slug": project_slug,
+        "sso_group_name": f"{project_slug}-{LDAP_NAME}",
+    }
+
+
+def committee_reads(rsps: responses.RequestsMock) -> list[responses.Call]:
+    return [call for call in rsps.calls if "/committees/" in (call.request.url or "")]
+
+
+@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
+def test_show_by_committee_name(lookup_rsps: responses.RequestsMock) -> None:
+    add_lookup(lookup_rsps, {"tags": f"sso_group_name:{LDAP_NAME}"}, [])
+    add_lookup(lookup_rsps, {"name": LDAP_NAME}, [migrated(UID)])
+    add_committee(lookup_rsps, body=migrated(UID))
+
+    code, out, err = run("lfx", "committee", "show", LDAP_NAME)
+
+    assert code == 0, err
+    assert f"name: {LDAP_NAME}" in out.splitlines()
+    assert f"sso_group_name: {SLUG}-{LDAP_NAME}" in out.splitlines()
+
+
+@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
+def test_show_name_in_two_projects_exits_1(lookup_rsps: responses.RequestsMock) -> None:
+    add_lookup(lookup_rsps, {"tags": f"sso_group_name:{LDAP_NAME}"}, [])
+    add_lookup(lookup_rsps, {"name": LDAP_NAME}, [migrated(UID), migrated(OTHER_UID, "other")])
+
+    code, out, err = run("lfx", "committee", "show", LDAP_NAME)
+
+    assert code == 1
+    assert out == ""
+    for part in (UID, OTHER_UID, f"project {SLUG}", "project other"):
+        assert part in err
+    assert not committee_reads(lookup_rsps)
+
+
+@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
+def test_show_project_picks_the_committee(lookup_rsps: responses.RequestsMock) -> None:
+    add_project(lookup_rsps, [SLUG])
+    add_committees(lookup_rsps, [[migrated(UID), committee_data(OTHER_UID, "TSC", "example-tsc")]])
+    add_lookup(lookup_rsps, {"name": LDAP_NAME}, [migrated(UID), migrated(OTHER_UID, "other")])
+    add_committee(lookup_rsps, body=migrated(UID))
+
+    code, out, err = run("lfx", "committee", "show", LDAP_NAME, "--project", SLUG)
+
+    assert code == 0, err
+    assert f"uid: {UID}" in out.splitlines()
+    assert not [call for call in lookup_rsps.calls if "name=" in (call.request.url or "")]
+
+
+@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
+def test_show_no_step_matches_exits_3(lookup_rsps: responses.RequestsMock) -> None:
+    add_lookup(lookup_rsps, {"tags": f"sso_group_name:{LDAP_NAME}"}, [])
+    add_lookup(lookup_rsps, {"name": LDAP_NAME}, [])
+
+    code, out, err = run("lfx", "committee", "show", LDAP_NAME)
+
+    assert code == 3
+    assert out == ""
+    assert "cannot see" in err
+    assert len(lookup_rsps.calls) == 2
+    assert not committee_reads(lookup_rsps)
+
+
+@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
+@pytest.mark.parametrize(
+    ("command", "args"),
+    [
+        ("show", []),
+        ("members", []),
+        ("add-member", ["--email", EMAIL]),
+        ("remove-member", ["--member-uid", JDOE_UID]),
+        ("invite", [EMAIL]),
+    ],
+)
+def test_unknown_project_slug_exits_3(lookup_rsps: responses.RequestsMock, command: str, args: list[str]) -> None:
+    add_project(lookup_rsps, [])
+
+    code, out, err = run("lfx", "committee", command, LDAP_NAME, *args, "--project", SLUG)
+
+    assert code == 3
+    assert out == ""
+    assert "no project has the slug" in err
+    assert len(lookup_rsps.calls) == 1
+
+
+@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
+@pytest.mark.parametrize("project_found", [False, True])
+@pytest.mark.parametrize(
+    ("command", "args"),
+    [("add-member", ["--email", EMAIL]), ("remove-member", ["--member-uid", JDOE_UID]), ("invite", [EMAIL])],
+)
+def test_membership_project_hides_email_before_quoting(
+    lookup_rsps: responses.RequestsMock, command: str, args: list[str], project_found: bool
+) -> None:
+    project = '"j\\"doe"@example.org'
+    resources = [{"type": "project", "id": "project:p", "data": {"uid": PROJECT_UID, "slug": project}}]
+    lookup_rsps.get(
+        f"{BASE}/query/resources",
+        json={"resources": resources[:project_found], "page_token": None},
+        match=[matchers.query_param_matcher({"v": "1", "type": "project", "filters": f"slug:{project}"})],
+    )
+    add_lookup(lookup_rsps, {"tags": f"project_slug:{project}"}, [])
+
+    code, out, err = run("lfx", "committee", command, LDAP_NAME, *args, "--project", project)
+
+    assert code == 3
+    assert out == ""
+    assert "'<email>'" in err
+    for fragment in ('"j', "j\\", '\\"'):
+        assert fragment not in err
+    assert not requests_by(lookup_rsps, "POST")
+    assert not requests_by(lookup_rsps, "DELETE")
