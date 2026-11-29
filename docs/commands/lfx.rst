@@ -506,6 +506,130 @@ exists for the address, or its holder is a member already, the
 service answers 409 and the command exits ``1`` with the service's
 message.
 
+committee sync-info
+~~~~~~~~~~~~~~~~~~~
+
+.. program-output:: lftools-uv lfx committee sync-info --help
+
+Makes the committee's members match the ``committers`` of an INFO.yaml
+file. The INFO.yaml automation runs it each time a change to a
+project's INFO.yaml merges, naming the committee by its old LDAP group
+name, so it decides who holds commit rights. The token must be a
+``writer`` on the committee.
+
+Each committer entry needs an ``id``, the LFID, and an ``email``; the
+command also reads ``name`` and ``company``. An entry without an
+``id`` or an ``email`` exits ``1``, naming the entry by its position,
+before the command sends anything. An entry repeating an earlier
+``id`` with the same address, as a generated INFO.yaml repeats the
+project lead, counts once; with another address it exits ``1`` the
+same way, as does a file that is missing, unreadable or a directory.
+These errors call the file ``INFO.yaml`` and quote neither its path
+nor its content. LFIDs and email addresses compare ignoring
+case.
+
+For each committer, the command takes the first outcome that applies:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Outcome
+     - When
+   * - keep
+     - A member's username is the committer's ``id``.
+   * - pending
+     - The member with the committer's address has no username: no LF
+       account owns that address yet.
+   * - conflict
+     - The member with the committer's address has another username:
+       the address belongs to a different LFID.
+   * - add
+     - No member has the committer's ``id`` or address.
+
+It then removes every member no committer kept or left pending, except
+a protected username. The command always protects
+``lfservices_releng``, and each ``--protect LFID`` adds another. It
+also removes the member a conflict names, unless another committer
+keeps it.
+
+``--noop`` prints the plan and changes nothing: one line per action,
+``add <id>``, ``pending <id>``, ``conflict <id>`` or
+``remove <username>``, and exits ``0``. A member without a username
+appears as its member UID.
+
+Without ``--noop`` the command adds, then removes:
+
+- It adds each committer with their ``email``, the first word of
+  ``name``, split on any whitespace, as ``first_name`` and the rest as
+  ``last_name``, and ``company``, when not empty, as
+  ``organization.name``.
+- It checks the username the service resolved from each address it
+  adds. When that is not the committer's ``id``, or is empty, it removes
+  the member again and reports a failure, saying which LFID the address
+  belongs to or that no LF account owns it. Correct the address in
+  INFO.yaml, or add it to the committer's LF account. Each read before
+  the removal must show the member still has the address and the
+  username the service answered, or still none, so a member that has
+  since gained the committer's LFID stays.
+- When the service accepts an addition but answers with something
+  other than a member, such as an object without a member UID, or
+  when an addition gets no answer, a timeout included, or a 5xx, so
+  the member may exist, it reads the members again and checks the one
+  member that holds the address and that it has not seen before, in
+  its first read, in an answer or in an earlier read-back. It never
+  sends the addition again. When it finds no such member, or more than
+  one, or an earlier addition in the same run sent the same address,
+  it reports a failure and removes nothing. Nothing ties the member it
+  finds to the addition: another writer may have added the address
+  since the plan, or replaced the new member, so it reports a member
+  it finds under another LFID, or without one, with its member UID,
+  and leaves it in place rather than removing it. The next run reports
+  it again, as a conflict, which removes it unless a committer keeps
+  it, or as pending when it has no username.
+- A conflict reports a failure and adds nothing.
+- A 409 on an addition means a member took the address after the
+  command made its plan; it reports a failure and removes nothing for
+  it.
+- It removes each member as ``remove-member`` does, and leaves alone a
+  member that has since lost the username the plan chose it by. It
+  also leaves alone a member the plan chose without a username once
+  that member has one, or another address. It sends no request for a
+  member whose UID holds an email address, and reports a failure.
+- A failed addition or removal does not stop the others.
+- It sends ``X-Skip-Notification: true``; ``--notify`` lets the email
+  go.
+- When every action succeeded, it reads the members again. Another
+  writer may have removed a committer or added a member meanwhile; it
+  reports each such difference as a failure and changes nothing more.
+
+It prints one line per action: ``added <id>``, ``removed <username>``,
+``pending <id>`` or ``failed <id>: <reason>``. ``--json`` prints a
+JSON array of objects with ``action``, ``name`` and, for a failure,
+``reason``. Neither stream carries an email address. The command exits
+``0`` when every action succeeded and no committer remains pending or
+in conflict; otherwise it exits ``1`` after attempting every action. A
+committee lookup that matches nothing exits ``3``. A committee whose
+UID holds an email address exits ``1`` before any member request.
+After a run that exits ``0``, the members are the INFO.yaml committers
+and any protected LFIDs, and no one else.
+
+From lfidapi match-ldap-to-info
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. code-block:: bash
+
+   # Before
+   lftools-uv lfidapi match-ldap-to-info INFO.yaml example-gerrit-foo-committers --noop
+
+   # After
+   lftools-uv lfx committee sync-info INFO.yaml example-gerrit-foo-committers --noop
+
+``lfidapi match-ldap-to-info`` added by LFID; ``sync-info`` adds by
+email address and checks the LFID, so a committer whose INFO.yaml
+address is not on their LF account fails, and the command adds no
+member for them. ``lfidapi match-ldap-to-info --githuborg``, which
+syncs a GitHub team, does not move: ``sync-info`` does not replace it.
+
 Replacing the LDAP and LFID API commands
 ----------------------------------------
 
@@ -528,6 +652,8 @@ Replacing the LDAP and LFID API commands
      - ``lfx committee remove-member GROUP --username LFID``
    * - ``lfidapi invite EMAIL GROUP``
      - ``lfx committee invite GROUP EMAIL``
+   * - ``lfidapi match-ldap-to-info INFO_FILE GROUP [--noop]``
+     - ``lfx committee sync-info INFO_FILE GROUP [--noop]``
 
 The member listings match the old commands for one group, with two
 fixes: CSV quotes a field holding a comma or a line break, and
