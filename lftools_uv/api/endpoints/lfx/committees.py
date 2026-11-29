@@ -282,17 +282,21 @@ def _name_key(committee: dict[str, Any]) -> tuple[str, str, str]:
     return (name.casefold(), name, uid if isinstance(uid, str) else "")
 
 
-def list_project_committees(client: LfxClient, slug: str) -> list[dict[str, Any]]:
+def list_project_committees(
+    client: LfxClient, slug: str, *, scrub: Callable[[str], str] | None = None
+) -> list[dict[str, Any]]:
     """Return the ``data`` of every committee of the project with ``slug``, sorted by name.
 
     The project must exist and be visible; its committees are those the
     token can see, so the list may be empty.
 
+    :arg scrub: As :func:`find_project_uid`.
+
     :raises LfxNotFoundError: As :func:`find_project_uid`.
     :raises LfxAmbiguityError: As :func:`find_project_uid`.
     :raises LfxAPIError: Any other failure.
     """
-    return sorted(_committee_data(_project_committee_resources(client, slug)), key=_name_key)
+    return sorted(_committee_data(_project_committee_resources(client, slug, scrub=scrub)), key=_name_key)
 
 
 def _project_committee_resources(

@@ -168,9 +168,6 @@ def gerrit_calls(rsps: responses.RequestsMock) -> list[str]:
     return [str(call.request.url) for call in rsps.calls if str(call.request.url).startswith(ENDPOINT)]
 
 
-pytestmark = pytest.mark.xfail(strict=True, reason="lfx committee gerrit-bridge not implemented yet")
-
-
 DRY_RUN_LINES = [
     "create  saml/example-alpha-committers",
     "include saml/example-alpha-committers in saml/alpha-committers",

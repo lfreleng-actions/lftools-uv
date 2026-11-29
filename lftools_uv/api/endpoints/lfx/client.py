@@ -52,6 +52,24 @@ def _token_forms(token: str) -> set[str]:
     return {token, quote(token), quote(token, safe=""), quote_plus(token)}
 
 
+def mask_secrets(text: str, secrets: Iterable[str]) -> str:
+    """Return ``text`` with each of ``secrets``, as written and URL-encoded, replaced.
+
+    For a credential another client sends, such as a Gerrit password,
+    which an error quoting a request path carries URL-encoded.
+    """
+    return _mask_spans(text, _secret_forms(secrets))
+
+
+def _secret_forms(secrets: Iterable[str]) -> set[str]:
+    """Return every form of each non-empty secret in ``secrets``."""
+    forms: set[str] = set()
+    for secret in secrets:
+        if secret:
+            forms |= _token_forms(secret)
+    return forms
+
+
 def _mask_spans(text: str, needles: Iterable[str]) -> str:
     """Return ``text`` with every span any of ``needles`` covers replaced.
 
@@ -129,6 +147,16 @@ class _TransportLogFilter(logging.Filter):
 
 _TRANSPORT_LOG_FILTER = _TransportLogFilter()
 logging.getLogger("urllib3.connectionpool").addFilter(_TRANSPORT_LOG_FILTER)
+
+
+def hide_in_transport_log(secret: str) -> None:
+    """Hide ``secret``, as written and URL-encoded, from urllib3's request log.
+
+    For a credential another client sends, such as a Gerrit password,
+    that a request path may echo when built from API-supplied names.
+    """
+    if secret:
+        _TRANSPORT_LOG_FILTER.register(set(), _token_forms(secret))
 
 
 def _transport_hosts(base_url: str) -> set[str]:
@@ -217,14 +245,16 @@ class LfxClient:
         # Redact before repr(), which would escape a backslash in the token.
         return f"LfxClient(base_url={self.redact(self.base_url)!r})"
 
-    def redact(self, text: str) -> str:
+    def redact(self, text: str, *, secrets: Iterable[str] = ()) -> str:
         """Return ``text`` with the token and base URL secrets replaced, for any output.
 
         The token is also replaced in its URL-encoded forms, which a
-        request path built from an API-supplied UID may carry.
+        request path built from an API-supplied UID may carry. Each of
+        ``secrets``, such as another client's password, is masked the
+        same way in the same pass, so no part of an overlap is left.
         """
         text = text.replace(self.base_url, redact_url(self.base_url))
-        return _mask_spans(text, self._token_forms)
+        return _mask_spans(text, self._token_forms | _secret_forms(secrets))
 
     def redact_data(self, value: Any) -> Any:
         """Return a copy of decoded JSON with :meth:`redact` applied to every string.
