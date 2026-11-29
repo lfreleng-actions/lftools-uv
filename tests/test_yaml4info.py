@@ -96,6 +96,14 @@ def add_query(rsps: responses.RequestsMock, uids: list[str], group: str = GROUP)
     )
 
 
+def add_name_query(rsps: responses.RequestsMock, group: str = GROUP) -> None:
+    rsps.get(
+        f"{BASE}/query/resources",
+        json={"resources": [], "page_token": None},
+        match=[matchers.query_param_matcher({"v": "1", "type": "committee", "name": group})],
+    )
+
+
 def add_members(rsps: responses.RequestsMock, status: int = 200, body: Any = MEMBERS) -> None:
     rsps.get(f"{BASE}/committees/{UID}/members", status=status, json=body)
 
@@ -113,6 +121,7 @@ def test_helper_lists_committee_members(rsps: responses.RequestsMock) -> None:
 
 def test_helper_unknown_committee_raises(rsps: responses.RequestsMock) -> None:
     add_query(rsps, [])
+    add_name_query(rsps)
 
     with pytest.raises(LfxNotFoundError):
         ldap_cli.helper_yaml4info(GROUP)
@@ -155,6 +164,7 @@ def test_script_unknown_committee_fails(
     rsps: responses.RequestsMock, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     add_query(rsps, [])
+    add_name_query(rsps)
 
     code = run_script(monkeypatch, [GROUP])
 
@@ -162,7 +172,7 @@ def test_script_unknown_committee_fails(
     assert code != 0
     assert out == ""
     assert GROUP in err
-    assert len(rsps.calls) == 1
+    assert len(rsps.calls) == 2
 
 
 def test_script_403_names_auditor(

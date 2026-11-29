@@ -34,4 +34,4 @@ class LfxNotFoundError(LfxError):
 
 
 class LfxAmbiguityError(LfxError):
-    """More than one committee carries the requested SSO group name."""
+    """More than one committee or project matches the requested name."""

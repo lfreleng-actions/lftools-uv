@@ -312,7 +312,6 @@ def test_console_script_takes_two_arguments(
     assert [line for line in out.splitlines() if line.startswith("  ")] == EXPECTED_LINES
 
 
-@pytest.mark.xfail(strict=True, reason="committee name lookup not implemented yet")
 def test_unknown_project_slug_exits_3(rsps: responses.RequestsMock) -> None:
     rsps.get(
         f"{BASE}/query/resources",

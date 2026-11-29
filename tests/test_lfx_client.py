@@ -550,12 +550,14 @@ def test_token_matching_format_placeholder_keeps_message(caplog: pytest.LogCaptu
 
 def test_lookup_no_match(rsps: responses.RequestsMock) -> None:
     _query(rsps, {"resources": [], "page_token": None})
+    _name_query(rsps, [])
     with pytest.raises(lfx.LfxNotFoundError, match="cannot see"):
         lfx.resolve_committee_uid(client(), GROUP)
 
 
 def test_lookup_ignores_different_sso_group_name(rsps: responses.RequestsMock) -> None:
     _query(rsps, {"resources": [resource(UID, GROUP.upper()), resource(OTHER_UID, f"{GROUP}-x")]})
+    _name_query(rsps, [])
     with pytest.raises(lfx.LfxNotFoundError):
         lfx.resolve_committee_uid(client(), GROUP)
 
@@ -566,9 +568,6 @@ def test_lookup_two_matches_lists_uids(rsps: responses.RequestsMock) -> None:
         lfx.resolve_committee_uid(client(), GROUP)
     assert UID in str(raised.value)
     assert OTHER_UID in str(raised.value)
-
-
-NAME_PENDING = "committee name lookup not implemented yet"
 
 
 @pytest.fixture
@@ -592,7 +591,6 @@ def _name_query(rsps: responses.RequestsMock, resources: list[dict[str, object]]
     )
 
 
-@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
 def test_lookup_by_committee_name(lookup_rsps: responses.RequestsMock) -> None:
     _query(lookup_rsps, {"resources": []})
     _name_query(lookup_rsps, [named(OTHER_UID, f"{GROUP}-extra"), named(UID, GROUP)])
@@ -606,7 +604,6 @@ def test_sso_group_name_beats_committee_name(lookup_rsps: responses.RequestsMock
     assert len(lookup_rsps.calls) == 1
 
 
-@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
 def test_lookup_name_in_two_projects_is_ambiguous(lookup_rsps: responses.RequestsMock) -> None:
     _query(lookup_rsps, {"resources": []})
     _name_query(lookup_rsps, [named(UID, GROUP, "alpha"), named(OTHER_UID, GROUP, "beta")])
@@ -616,7 +613,6 @@ def test_lookup_name_in_two_projects_is_ambiguous(lookup_rsps: responses.Request
         assert part in str(raised.value)
 
 
-@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
 def test_lookup_loose_name_match_does_not_resolve(lookup_rsps: responses.RequestsMock) -> None:
     _query(lookup_rsps, {"resources": []})
     _name_query(lookup_rsps, [named(UID, f"{GROUP}-extra"), named(OTHER_UID, GROUP.upper())])
@@ -625,7 +621,6 @@ def test_lookup_loose_name_match_does_not_resolve(lookup_rsps: responses.Request
     assert len(lookup_rsps.calls) == 2
 
 
-@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
 def test_lookup_scoped_to_project(lookup_rsps: responses.RequestsMock) -> None:
     project = {"type": "project", "id": "project:p", "data": {"uid": "p", "slug": "beta"}}
     lookup_rsps.get(
@@ -639,7 +634,7 @@ def test_lookup_scoped_to_project(lookup_rsps: responses.RequestsMock) -> None:
         match=[matchers.query_param_matcher({"v": "1", "type": "committee", "tags": "project_slug:beta"})],
     )
     _name_query(lookup_rsps, [named(OTHER_UID, GROUP, "alpha"), named(UID, GROUP, "beta")])
-    assert lfx.resolve_committee_uid(client(), GROUP, project="beta") == UID  # type: ignore[call-arg]
+    assert lfx.resolve_committee_uid(client(), GROUP, project="beta") == UID
     assert len(lookup_rsps.calls) == 2
 
 
@@ -758,7 +753,6 @@ def test_lookup_repeated_uid_keeps_the_sso_match(rsps: responses.RequestsMock) -
     assert lfx.resolve_committee_uid(client(), GROUP) == UID
 
 
-@pytest.mark.xfail(strict=True, reason=NAME_PENDING)
 def test_lookup_repeated_uid_keeps_the_name_match(lookup_rsps: responses.RequestsMock) -> None:
     _query(lookup_rsps, {"resources": []})
     _name_query(lookup_rsps, [named(UID, f"{GROUP}-old"), named(UID, GROUP)])

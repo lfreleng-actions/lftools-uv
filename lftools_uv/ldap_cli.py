@@ -26,13 +26,14 @@ def helper_yaml4info(group: str) -> str:
     """Build yaml of committers for your INFO.yaml.
 
     Returns one INFO.yaml committer entry per member of the LFX committee
-    whose SSO group name is ``group``, read with the token and API URL the
-    ``lfx`` commands use. A committee UID works in place of the name.
+    that ``group`` names, read with the token and API URL the ``lfx``
+    commands use. ``group`` is a committee UID, SSO group name or name,
+    tried in that order.
     Members without a username are left out, with a warning.
 
     Raises:
         LfxError: If the token or URL is missing or refused, no committee
-            or more than one has the name, or the API request fails,
+            or more than one matches, or the API request fails,
             a 403 for a token without the ``auditor`` relation included.
     """
     client = LfxClient()
