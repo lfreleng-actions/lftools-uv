@@ -36,8 +36,6 @@ LDAP_NAME = "example-sc-gerrit-foo-committers"
 MEMBERS_URL = f"{BASE}/committees/{UID}/members"
 V1 = matchers.query_param_matcher({"v": "1"})
 
-pytestmark = pytest.mark.xfail(strict=True, reason="lfx committee sync-info is not implemented yet")
-
 
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -51,6 +51,7 @@ from .config import (
 from .errors import LfxAmbiguityError, LfxAPIError, LfxConfigError, LfxError, LfxNotFoundError
 from .members import (
     NO_USERNAME,
+    MemberAnswerError,
     add_committee_member,
     count_without_username,
     find_members,
@@ -79,6 +80,7 @@ __all__ = [
     "LfxConfigError",
     "LfxError",
     "LfxNotFoundError",
+    "MemberAnswerError",
     "add_committee_member",
     "check_token",
     "check_token_expiry",

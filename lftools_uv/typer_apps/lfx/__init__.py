@@ -23,6 +23,7 @@ from lftools_uv.typer_apps.lfx.committee import (
     handle_lfx_error,
 )
 from lftools_uv.typer_apps.lfx.inactive import committee_inactive
+from lftools_uv.typer_apps.lfx.sync_info import committee_sync_info
 
 __all__ = [
     "EXIT_ERROR",
@@ -36,6 +37,7 @@ __all__ = [
     "committee_members",
     "committee_remove_member",
     "committee_show",
+    "committee_sync_info",
     "handle_lfx_error",
     "lfx_app",
 ]
