@@ -94,6 +94,14 @@ def hide_emails(text: str) -> str:
     return _EMAIL_ADDRESS.sub("<email>", text)
 
 
+class MemberAnswerError(LfxAPIError):
+    """The service accepted an addition, but its answer is not a member.
+
+    The member may exist, so a caller that must verify it reads the
+    members again.
+    """
+
+
 def add_committee_member(client: LfxClient, uid: str, body: dict[str, Any], *, notify: bool) -> dict[str, Any]:
     """Send ``POST /committees/{uid}/members`` with ``body`` and return the new member.
 
@@ -102,22 +110,35 @@ def add_committee_member(client: LfxClient, uid: str, body: dict[str, Any], *, n
     emails the member unless ``notify`` is false. The token needs the
     ``writer`` relation on the committee.
 
-    :raises LfxAPIError: The request failed or the API answered outside
-        2xx, 409 for an address already a member included, or the answer
-        is not a JSON object.
+    :raises MemberAnswerError: The API answered 2xx with a body that is
+        not JSON, not a JSON object, or an object without a non-empty
+        string ``uid``.
+    :raises LfxAPIError: Any other failure: the request failed or the
+        API answered outside 2xx, 409 for an address already a member
+        included.
     """
     path = _members_path(uid)
-    answer = client.post_json(path, body, headers=_notification_headers(notify))
+    try:
+        answer = client.post_json(path, body, headers=_notification_headers(notify))
+    except LfxAPIError as exc:
+        if exc.status is not None and 200 <= exc.status < 300:
+            raise MemberAnswerError(str(exc), status=exc.status) from None
+        raise
     if not isinstance(answer, dict):
         msg = client.redact(f"POST {path} answered a body that is not a JSON object")
-        raise LfxAPIError(msg)
+        raise MemberAnswerError(msg)
+    if not _text(answer, "uid").strip():
+        msg = client.redact(f"POST {path} answered an object without a member UID")
+        raise MemberAnswerError(msg)
     return answer
 
 
-def _member_etag(client: LfxClient, uid: str, member_uid: str, *, username: str | None, email: str | None) -> str:
+def _member_etag(
+    client: LfxClient, uid: str, member_uid: str, *, username: str | None, email: str | None, without_username: bool
+) -> str:
     path = _members_path(uid, member_uid)
     response = client.get_response(path)
-    if username is not None or email is not None:
+    if username is not None or email is not None or without_username:
         try:
             member = response.json()
         except ValueError:
@@ -125,9 +146,17 @@ def _member_etag(client: LfxClient, uid: str, member_uid: str, *, username: str 
         if not isinstance(member, dict):
             msg = client.redact(f"GET {path} answered a body that is not a JSON object")
             raise LfxAPIError(msg)
-        if not find_members([member], username=username, email=email):
-            what = "username" if username is not None else "email address"
-            msg = f"member {member_uid} no longer has the {what} it was chosen by; nothing was removed"
+        # find_members takes one selector, so each given is checked on its own.
+        lost = None
+        if username is not None and not find_members([member], username=username):
+            lost = "username"
+        elif email is not None and not find_members([member], email=email):
+            lost = "email address"
+        if lost is not None:
+            msg = f"member {member_uid} no longer has the {lost} it was chosen by; nothing was removed"
+            raise LfxAPIError(client.redact(msg))
+        if without_username and _text(member, "username"):
+            msg = f"member {member_uid} has a username now, and was chosen without one; nothing was removed"
             raise LfxAPIError(client.redact(msg))
     etag = response.headers.get("ETag")
     if not etag:
@@ -144,6 +173,7 @@ def remove_committee_member(
     notify: bool,
     username: str | None = None,
     email: str | None = None,
+    without_username: bool = False,
 ) -> None:
     """Remove the member with ``member_uid`` from the committee with ``uid``.
 
@@ -155,18 +185,32 @@ def remove_committee_member(
 
     Given ``username`` or ``email``, the selector the member was chosen
     by, every read must show the member still has it, compared as
-    :func:`find_members` compares it; otherwise nothing is deleted. The
+    :func:`find_members` compares it; given both, it must still have
+    both. Otherwise nothing is deleted. The
     service lets a member's address change in place, so a member listed
-    a moment before may by now be someone else.
+    a moment before may by now be someone else. Given
+    ``without_username``, every read must also show the member still
+    has no username.
+
+    A ``member_uid`` holding an email address is refused before any
+    request: the path percent-encodes it, and errors and debug logs
+    would then carry an address :func:`hide_emails` does not match.
 
     :raises LfxAPIError: Any failure, 404 for no such member, 409 when
-        the retry also met a change, and a member that no longer has the
-        selector included.
+        the retry also met a change, a member that no longer has the
+        selector, given ``without_username`` a member that has a
+        username, and a ``member_uid`` holding an email address
+        included.
     """
+    if hide_emails(member_uid) != member_uid:
+        msg = "the member UID holds an email address; nothing was removed"
+        raise LfxAPIError(msg)
     path = _members_path(uid, member_uid)
     headers = _notification_headers(notify)
     for attempt in (1, 2):
-        headers["If-Match"] = _member_etag(client, uid, member_uid, username=username, email=email)
+        headers["If-Match"] = _member_etag(
+            client, uid, member_uid, username=username, email=email, without_username=without_username
+        )
         try:
             client.delete(path, headers=headers)
         except LfxAPIError as exc:
