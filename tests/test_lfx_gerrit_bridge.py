@@ -441,7 +441,9 @@ def test_missing_gerrit_credentials_exit_1(rsps: responses.RequestsMock) -> None
     result = CliRunner().invoke(app, ["lfx", "committee", "gerrit-bridge", "--project", SLUG, "other.example.org"])
 
     assert result.exit_code == 1
-    assert "other.example.org" in result.stderr
+    assert (
+        result.stderr == "Error: lftools.ini has no usable Gerrit credentials for other.example.org: NoSectionError\n"
+    )
     assert len(rsps.calls) == 0
 
 
