@@ -30,6 +30,10 @@ log = logging.getLogger(__name__)
 def deploy(ctx):
     """Deploy files to a Nexus sites repository.
 
+    A Nexus URL given without a scheme is treated as https://; plaintext
+    HTTP needs an explicit http:// prefix. The maven-file command passes its
+    URL to Maven unchanged, so it always needs an explicit scheme.
+
     Deploy commands use ~/.netrc for authentication. This file should be
     pre-configured with an entry for the Nexus server. Eg.
 

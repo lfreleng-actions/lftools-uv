@@ -93,7 +93,7 @@ def _compress_text(dir: str) -> None:
 
 
 def _format_url(url: str) -> str:
-    """Ensure url starts with http and trim trailing '/'s."""
+    """Prefix https:// to a url without a scheme and trim trailing '/'s."""
     start_pattern: re.Pattern[str] = re.compile("^(http|https)://")
     if not start_pattern.match(url):
         url = f"{_DEFAULT_URL_SCHEME}{url}"
