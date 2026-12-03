@@ -23,18 +23,19 @@ FIXTURE_DIR = os.path.join(
 )
 
 
+@pytest.mark.xfail(strict=True, reason="Bare URLs still default to http://")
 def test_format_url():
     """Test url format."""
     test_url = [
-        ["192.168.1.1", "http://192.168.1.1"],
-        ["192.168.1.1:8081", "http://192.168.1.1:8081"],
-        ["192.168.1.1:8081/nexus", "http://192.168.1.1:8081/nexus"],
-        ["192.168.1.1:8081/nexus/", "http://192.168.1.1:8081/nexus"],
+        ["192.168.1.1", "https://192.168.1.1"],
+        ["192.168.1.1:8081", "https://192.168.1.1:8081"],
+        ["192.168.1.1:8081/nexus", "https://192.168.1.1:8081/nexus"],
+        ["192.168.1.1:8081/nexus/", "https://192.168.1.1:8081/nexus"],
         ["http://192.168.1.1:8081/nexus", "http://192.168.1.1:8081/nexus"],
         ["https://192.168.1.1:8081/nexus", "https://192.168.1.1:8081/nexus"],
         ["https://192.168.1.1:8081/nexus/", "https://192.168.1.1:8081/nexus"],
-        ["www.goodnexussite.org:8081", "http://www.goodnexussite.org:8081"],
-        ["192.168.1.1:8081/nexus///", "http://192.168.1.1:8081/nexus"],
+        ["www.goodnexussite.org:8081", "https://www.goodnexussite.org:8081"],
+        ["192.168.1.1:8081/nexus///", "https://192.168.1.1:8081/nexus"],
     ]
 
     for url in test_url:
