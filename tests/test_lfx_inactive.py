@@ -284,9 +284,7 @@ def test_does_not_follow_a_redirect(rsps: responses.RequestsMock, tmp_path: Path
 
     code, out, err = run("lfx", "committee", "inactive", GERRIT, GROUP)
 
-    gerrit_calls = [
-        call.request for call in rsps.calls if "gerrit.example.org" in str(urlsplit(call.request.url).netloc)
-    ]
+    gerrit_calls = [call.request for call in rsps.calls if urlsplit(call.request.url).hostname == "gerrit.example.org"]
     assert not [request.url for request in gerrit_calls if str(request.url).startswith("http://")]
     assert gerrit_calls
     assert str(gerrit_calls[0].headers.get("Authorization", "")).startswith("Basic ")
