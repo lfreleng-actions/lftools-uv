@@ -693,6 +693,30 @@ def test_redact_masks_overlapping_token_forms() -> None:
     assert token_client.redact("x a%2Fa/a y") == "x <redacted> y"
 
 
+@pytest.mark.xfail(strict=True, reason="mask_secrets cannot encode a surrogate secret")
+def test_mask_secrets_masks_secret_that_cannot_be_url_encoded() -> None:
+    # A password read from an environment that is not UTF-8 holds lone surrogates.
+    assert lfx_client.mask_secrets("failed for pa\udcffss", ("pa\udcffss",)) == "failed for <redacted>"
+
+
+@pytest.mark.xfail(strict=True, reason="nested payload exhausts the recursion limit")
+def test_jwt_nested_beyond_decoder_has_no_expiry() -> None:
+    nested = "[" * 100_000 + "]" * 100_000
+    payload = base64.urlsafe_b64encode(f'{{"exp": {nested}}}'.encode()).rstrip(b"=").decode()
+    lfx_config.check_token_expiry(f"eyJhbGciOiJub25lIn0.{payload}.c2ln", now=1_750_000_000.0)
+
+
+@pytest.mark.xfail(strict=True, reason="exp beyond float range overflows")
+def test_jwt_exp_beyond_float_range_is_not_past() -> None:
+    lfx_config.check_token_expiry(make_jwt({"exp": 10**400}), now=1_750_000_000.0)
+
+
+@pytest.mark.xfail(strict=True, reason="exp below float range overflows")
+def test_jwt_exp_below_float_range_is_past() -> None:
+    with pytest.raises(lfx.LfxConfigError, match="expired"):
+        lfx_config.check_token_expiry(make_jwt({"exp": -(10**400)}), now=1_750_000_000.0)
+
+
 def test_redact_data_keeps_structure() -> None:
     body = {"name": f"x {TOKEN} y", TOKEN: [TOKEN, 3, None, {"k": True}]}
     assert client().redact_data(body) == {"name": "x <redacted> y", "<redacted>": ["<redacted>", 3, None, {"k": True}]}

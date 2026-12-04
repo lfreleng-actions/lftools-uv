@@ -115,6 +115,12 @@ def test_refusal_keeps_url_secrets_out_of_message(origin: str, location: str, se
     assert [url.path for url in named] == [urlsplit(origin).path, urlsplit(location).path]
 
 
+@pytest.mark.xfail(strict=True, reason="urlencode cannot encode a surrogate key")
+def test_unencodable_query_key_replaces_url_whole() -> None:
+    """A query key holding a lone surrogate cannot be shown as written, so none of the URL is."""
+    assert client._redacted("https://api.example.org/x?\udcff=s3cret") == "<a URL that cannot be parsed>"
+
+
 @responses.activate
 def test_session_response_hooks_still_run() -> None:
     """The refusal sits beside hooks registered on the session, never in place of them."""
