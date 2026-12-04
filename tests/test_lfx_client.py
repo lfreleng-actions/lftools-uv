@@ -699,19 +699,16 @@ def test_mask_secrets_masks_secret_that_cannot_be_url_encoded() -> None:
     assert lfx_client.mask_secrets("failed for pa\udcffss", ("pa\udcffss",)) == "failed for <redacted>"
 
 
-@pytest.mark.xfail(strict=True, reason="nested payload exhausts the recursion limit")
 def test_jwt_nested_beyond_decoder_has_no_expiry() -> None:
     nested = "[" * 100_000 + "]" * 100_000
     payload = base64.urlsafe_b64encode(f'{{"exp": {nested}}}'.encode()).rstrip(b"=").decode()
     lfx_config.check_token_expiry(f"eyJhbGciOiJub25lIn0.{payload}.c2ln", now=1_750_000_000.0)
 
 
-@pytest.mark.xfail(strict=True, reason="exp beyond float range overflows")
 def test_jwt_exp_beyond_float_range_is_not_past() -> None:
     lfx_config.check_token_expiry(make_jwt({"exp": 10**400}), now=1_750_000_000.0)
 
 
-@pytest.mark.xfail(strict=True, reason="exp below float range overflows")
 def test_jwt_exp_below_float_range_is_past() -> None:
     with pytest.raises(lfx.LfxConfigError, match="expired"):
         lfx_config.check_token_expiry(make_jwt({"exp": -(10**400)}), now=1_750_000_000.0)

@@ -30,9 +30,6 @@ DISCOVERY_TEXT = "import " + "atheris"
 
 # Seeds that break a contract until the fix for it lands.
 KNOWN_BREACHES: dict[str, str] = {
-    "fuzz_lfx_config-24": "exp beyond float range overflows",
-    "fuzz_lfx_config-25": "exp below float range overflows",
-    "fuzz_lfx_config-33": "nested payload exhausts the recursion limit",
     "fuzz_redaction-10": "_redacted cannot encode a surrogate query key",
     "fuzz_redaction-11": "_redacted cannot encode a surrogate query key",
     "fuzz_redaction-20": "mask_secrets cannot encode a surrogate secret",
