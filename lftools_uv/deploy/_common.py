@@ -23,7 +23,7 @@ _BANNER_HASHES = "#######################################################"
 # these helpers all lived in a single module.
 log: logging.Logger = logging.getLogger("lftools_uv.deploy")
 
-# Scheme assumed for Nexus URLs supplied without one, preserving the historical
-# behaviour of the shell scripts these helpers replaced.
-_DEFAULT_URL_SCHEME = "http://"
+# Scheme assumed for URLs supplied without one. A caller who needs plaintext
+# HTTP must say so with an explicit http:// prefix.
+_DEFAULT_URL_SCHEME = "https://"
 logging.getLogger("botocore").setLevel(logging.CRITICAL)

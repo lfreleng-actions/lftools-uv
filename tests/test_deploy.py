@@ -26,15 +26,15 @@ FIXTURE_DIR = os.path.join(
 def test_format_url():
     """Test url format."""
     test_url = [
-        ["192.168.1.1", "http://192.168.1.1"],
-        ["192.168.1.1:8081", "http://192.168.1.1:8081"],
-        ["192.168.1.1:8081/nexus", "http://192.168.1.1:8081/nexus"],
-        ["192.168.1.1:8081/nexus/", "http://192.168.1.1:8081/nexus"],
+        ["192.168.1.1", "https://192.168.1.1"],
+        ["192.168.1.1:8081", "https://192.168.1.1:8081"],
+        ["192.168.1.1:8081/nexus", "https://192.168.1.1:8081/nexus"],
+        ["192.168.1.1:8081/nexus/", "https://192.168.1.1:8081/nexus"],
         ["http://192.168.1.1:8081/nexus", "http://192.168.1.1:8081/nexus"],
         ["https://192.168.1.1:8081/nexus", "https://192.168.1.1:8081/nexus"],
         ["https://192.168.1.1:8081/nexus/", "https://192.168.1.1:8081/nexus"],
-        ["www.goodnexussite.org:8081", "http://www.goodnexussite.org:8081"],
-        ["192.168.1.1:8081/nexus///", "http://192.168.1.1:8081/nexus"],
+        ["www.goodnexussite.org:8081", "https://www.goodnexussite.org:8081"],
+        ["192.168.1.1:8081/nexus///", "https://192.168.1.1:8081/nexus"],
     ]
 
     for url in test_url:
@@ -553,7 +553,7 @@ def test_nexus_stage_repo_close(responses, mocker):
     responses.add(
         responses.POST, "http://valid.create.post/{}/{}/finish".format(url, "93fb68073c18"), body=None, status=201
     )
-    deploy_sys.nexus_stage_repo_close("valid.create.post", "93fb68073c18", "test1-1027")
+    deploy_sys.nexus_stage_repo_close("http://valid.create.post", "93fb68073c18", "test1-1027")
 
     xml_site_not_found = """
         <html><head><title>404 - Site Not Found</title></head>
@@ -564,7 +564,7 @@ def test_nexus_stage_repo_close(responses, mocker):
         responses.POST, "http://site.not.found/{}/{}/finish".format(url, "INVALID"), body=xml_site_not_found, status=404
     )
     with pytest.raises(ValueError) as excinfo:
-        deploy_sys.nexus_stage_repo_close("site.not.found", "INVALID", "test1-1027")
+        deploy_sys.nexus_stage_repo_close("http://site.not.found", "INVALID", "test1-1027")
     assert "site.not.found" in str(excinfo.value)
 
     xml_missing_staging_repository = """
@@ -580,7 +580,7 @@ def test_nexus_stage_repo_close(responses, mocker):
         status=500,
     )
     with pytest.raises(ValueError) as excinfo:
-        deploy_sys.nexus_stage_repo_close("missing.staging.repository", "INVALID", "test1-1027")
+        deploy_sys.nexus_stage_repo_close("http://missing.staging.repository", "INVALID", "test1-1027")
     assert "missing.staging.repository" in str(excinfo.value)
 
     xml_staging_already_closed = """
@@ -596,7 +596,7 @@ def test_nexus_stage_repo_close(responses, mocker):
         status=500,
     )
     with pytest.raises(ValueError) as excinfo:
-        deploy_sys.nexus_stage_repo_close("staging.already.closed", "INVALID", "test1-1027")
+        deploy_sys.nexus_stage_repo_close("http://staging.already.closed", "INVALID", "test1-1027")
     assert "staging.already.closed" in str(excinfo.value)
 
     xml_other_error_occurred = """
@@ -611,7 +611,7 @@ def test_nexus_stage_repo_close(responses, mocker):
         status=303,
     )
     with pytest.raises(ValueError) as excinfo:
-        deploy_sys.nexus_stage_repo_close("other.error.occurred", "INVALID", "test1-1027")
+        deploy_sys.nexus_stage_repo_close("http://other.error.occurred", "INVALID", "test1-1027")
     assert "other.error.occurred" in str(excinfo.value)
 
 
@@ -624,7 +624,7 @@ def test_nexus_stage_repo_create(responses, mocker):
     responses.add(
         responses.POST, "http://valid.create.post/{}/{}/start".format(url, "93fb68073c18"), body=xml_created, status=201
     )
-    res = deploy_sys.nexus_stage_repo_create("valid.create.post", "93fb68073c18")
+    res = deploy_sys.nexus_stage_repo_create("http://valid.create.post", "93fb68073c18")
     assert res == "test1-1030"
 
     xml_profile_id_dont_exist = """
@@ -640,7 +640,7 @@ def test_nexus_stage_repo_create(responses, mocker):
         status=404,
     )
     with pytest.raises(ValueError) as excinfo:
-        res = deploy_sys.nexus_stage_repo_create("profile.id_not.exist", "INVALID")
+        res = deploy_sys.nexus_stage_repo_create("http://profile.id_not.exist", "INVALID")
     assert "profile.id.not.exist" in str(excinfo.value)
 
     xml_other_create_error = (
@@ -653,7 +653,7 @@ def test_nexus_stage_repo_create(responses, mocker):
         status=404,
     )
     with pytest.raises(ValueError) as excinfo:
-        res = deploy_sys.nexus_stage_repo_create("other.create.error", "INVALID")
+        res = deploy_sys.nexus_stage_repo_create("http://other.create.error", "INVALID")
     assert "other.create.error" in str(excinfo.value)
 
     xml_other_error_occurred = """
@@ -669,7 +669,7 @@ def test_nexus_stage_repo_create(responses, mocker):
         status=303,
     )
     with pytest.raises(ValueError) as excinfo:
-        res = deploy_sys.nexus_stage_repo_create("other.error.occurred", "INVALID")
+        res = deploy_sys.nexus_stage_repo_create("http://other.error.occurred", "INVALID")
     assert "other.error.occurred" in str(excinfo.value)
 
     xml_post_not_supported = """
@@ -699,7 +699,7 @@ def test_nexus_stage_repo_create(responses, mocker):
         status=405,
     )
     with pytest.raises(ValueError) as excinfo:
-        res = deploy_sys.nexus_stage_repo_create("post.not.supported", "INVALID")
+        res = deploy_sys.nexus_stage_repo_create("http://post.not.supported", "INVALID")
     assert "post.not.supported" in str(excinfo.value)
 
     xml_site_not_found = """
@@ -711,7 +711,7 @@ def test_nexus_stage_repo_create(responses, mocker):
         responses.POST, "http://site.not.found/{}/{}/start".format(url, "INVALID"), body=xml_site_not_found, status=404
     )
     with pytest.raises(ValueError) as excinfo:
-        res = deploy_sys.nexus_stage_repo_create("site.not.found", "INVALID")
+        res = deploy_sys.nexus_stage_repo_create("http://site.not.found", "INVALID")
     assert "site.not.found" in str(excinfo.value)
 
 
