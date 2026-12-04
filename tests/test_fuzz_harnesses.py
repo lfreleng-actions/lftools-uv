@@ -32,7 +32,6 @@ DISCOVERY_TEXT = "import " + "atheris"
 KNOWN_BREACHES: dict[str, str] = {
     "fuzz_redaction-10": "_redacted cannot encode a surrogate query key",
     "fuzz_redaction-11": "_redacted cannot encode a surrogate query key",
-    "fuzz_redaction-20": "mask_secrets cannot encode a surrogate secret",
 }
 
 

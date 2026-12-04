@@ -48,8 +48,15 @@ def _hide_query_values(text: str) -> str:
 
 
 def _token_forms(token: str) -> set[str]:
-    """Return ``token`` as written and in each URL-encoded form it may travel in."""
-    return {token, quote(token), quote(token, safe=""), quote_plus(token)}
+    """Return ``token`` as written and in each URL-encoded form it may travel in.
+
+    A token holding a lone surrogate cannot be encoded as UTF-8, so it
+    cannot travel URL-encoded either: only its written form is returned.
+    """
+    try:
+        return {token, quote(token), quote(token, safe=""), quote_plus(token)}
+    except UnicodeEncodeError:
+        return {token}
 
 
 def mask_secrets(text: str, secrets: Iterable[str]) -> str:

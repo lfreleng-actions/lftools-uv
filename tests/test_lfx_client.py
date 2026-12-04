@@ -693,7 +693,6 @@ def test_redact_masks_overlapping_token_forms() -> None:
     assert token_client.redact("x a%2Fa/a y") == "x <redacted> y"
 
 
-@pytest.mark.xfail(strict=True, reason="mask_secrets cannot encode a surrogate secret")
 def test_mask_secrets_masks_secret_that_cannot_be_url_encoded() -> None:
     # A password read from an environment that is not UTF-8 holds lone surrogates.
     assert lfx_client.mask_secrets("failed for pa\udcffss", ("pa\udcffss",)) == "failed for <redacted>"
