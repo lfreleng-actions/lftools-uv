@@ -28,23 +28,12 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DISCOVERY_TEXT = "import " + "atheris"
 
 
-# Seeds that break a contract until the fix for it lands.
-KNOWN_BREACHES: dict[str, str] = {
-    "fuzz_redaction-10": "_redacted cannot encode a surrogate query key",
-    "fuzz_redaction-11": "_redacted cannot encode a surrogate query key",
-}
-
-
 def _seed_cases() -> list[object]:
-    cases: list[object] = []
-    for harness in HARNESSES:
-        for index, seed in enumerate(harness.SEEDS):
-            case_id = f"{harness.__name__.rsplit('.', 1)[1]}-{index}"
-            marks = []
-            if case_id in KNOWN_BREACHES:
-                marks.append(pytest.mark.xfail(strict=True, reason=KNOWN_BREACHES[case_id]))
-            cases.append(pytest.param(harness.check, seed, id=case_id, marks=marks))
-    return cases
+    return [
+        pytest.param(harness.check, seed, id=f"{harness.__name__.rsplit('.', 1)[1]}-{index}")
+        for harness in HARNESSES
+        for index, seed in enumerate(harness.SEEDS)
+    ]
 
 
 @pytest.mark.parametrize(("check", "seed"), _seed_cases())
