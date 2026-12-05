@@ -406,6 +406,28 @@ pipeline {
    make lint
    ```
 
+### Fuzzing
+
+Three [Atheris](https://github.com/google/atheris) harnesses under
+`tests/fuzz/` check code that parses input someone else supplied:
+
+- `fuzz_lfx_config.py`: the LFX base URL check and the bearer token
+  character and JWT expiry checks.
+- `fuzz_redaction.py`: removing userinfo, query values and fragments from
+  URLs, and masking secrets in text.
+- `fuzz_archives.py`: keeping `deploy archives` patterns inside the
+  workspace, and away from files below symlinked directories.
+
+The organisation's central fuzz job runs them daily, and `uv run pytest`
+replays every seed. Atheris is no dependency of this project; to fuzz a
+harness by hand, from the repository root on Linux:
+
+```bash
+uv run --with atheris python tests/fuzz/fuzz_redaction.py -max_total_time=60
+```
+
+Name an input file instead to run that input once.
+
 ### Available Make Targets
 
 - `make help` - Show all available targets

@@ -52,7 +52,9 @@ def _redacted(url: str) -> str:
 
     Query keys stay, so the message still shows the URL's shape. A URL
     that cannot be parsed, such as one with a port out of range, is
-    replaced whole, since none of it can be shown safely.
+    replaced whole, since none of it can be shown safely. So is one with
+    a query key that cannot be encoded, such as one holding a lone
+    surrogate, since that key cannot be shown as written.
     """
     try:
         parts = urlsplit(url)
@@ -63,7 +65,10 @@ def _redacted(url: str) -> str:
     if ":" in host:
         host = f"[{host}]"
     netloc = host if port is None else f"{host}:{port}"
-    query = urlencode([(key, "REDACTED") for key, _ in parse_qsl(parts.query, keep_blank_values=True)], safe="")
+    try:
+        query = urlencode([(key, "REDACTED") for key, _ in parse_qsl(parts.query, keep_blank_values=True)], safe="")
+    except UnicodeEncodeError:
+        return _UNPARSABLE_URL
     return urlunsplit((parts.scheme, netloc, parts.path, query, ""))
 
 

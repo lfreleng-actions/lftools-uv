@@ -19,6 +19,7 @@ import binascii
 import configparser
 import datetime
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -158,14 +159,19 @@ def _jwt_expiry(token: str) -> float | None:
     try:
         decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
         claims = json.loads(decoded)
-    except (binascii.Error, ValueError):
+    except (binascii.Error, ValueError, RecursionError):
+        # RecursionError: claims nested deeper than the decoder follows.
         return None
     if not isinstance(claims, dict):
         return None
     exp = claims.get("exp")
     if isinstance(exp, bool) or not isinstance(exp, int | float):
         return None
-    return float(exp)
+    try:
+        return float(exp)
+    except OverflowError:
+        # An integer too large for a float lies beyond any clock reading.
+        return math.inf if exp > 0 else -math.inf
 
 
 def check_token_chars(token: str) -> None:
