@@ -112,7 +112,8 @@ def redact_url(url: str) -> str:
         port = parts.port
     except ValueError:
         return UNPARSABLE_URL
-    if ":" in host:
+    # IPvFuture literals have no colon but still require their input brackets.
+    if ":" in host or parts.netloc.rpartition("@")[2].startswith("["):
         host = f"[{host}]"
     netloc = host if port is None else f"{host}:{port}"
     return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
