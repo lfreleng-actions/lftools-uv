@@ -21,6 +21,7 @@ import requests
 import responses
 
 import lftools_uv.api.client as client
+from lftools_uv.api.endpoints.lfx.config import redact_url
 
 ORIGIN = "https://api.example.org/v3/projects/foo/"
 TARGET = "https://api.example.org/moved/v3/projects/foo/"
@@ -118,6 +119,24 @@ def test_refusal_keeps_url_secrets_out_of_message(origin: str, location: str, se
 def test_unencodable_query_key_replaces_url_whole() -> None:
     """A query key holding a lone surrogate cannot be shown as written, so none of the URL is."""
     assert client._redacted("https://api.example.org/x?\udcff=s3cret") == "<a URL that cannot be parsed>"
+
+
+@pytest.mark.xfail(strict=True, reason="IPvFuture host brackets are lost by both redactors")
+@pytest.mark.parametrize(
+    ("url", "client_shown", "lfx_shown"),
+    [
+        ("https://[v1.[]/", "https://[v1.[]/", "https://[v1.[]/"),
+        (
+            "https://u:p@[v1.x]:8443/p?k=v#f",
+            "https://[v1.x]:8443/p?k=REDACTED",
+            "https://[v1.x]:8443/p",
+        ),
+    ],
+)
+def test_ipvfuture_hosts_keep_their_brackets(url: str, client_shown: str, lfx_shown: str) -> None:
+    """Redacting an IPvFuture URL must preserve its host syntax and identity."""
+    assert client._redacted(url) == client_shown
+    assert redact_url(url) == lfx_shown
 
 
 @responses.activate
