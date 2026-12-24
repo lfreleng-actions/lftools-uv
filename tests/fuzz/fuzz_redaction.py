@@ -170,6 +170,8 @@ SEEDS: tuple[bytes, ...] = (
     b"\x00https://h:99999/",
     b"\x00https://h:port/",
     b"\x00https://[::1/",
+    b"\x00https://[v1.[]/",
+    b"\x00https://u:p@[v1.x]:8443/p?k=v#f",
     b"\x00user:pw@host/path",
     b"\x00//user:pw@host/path?k=v",
     b"\x00https://a:b@c@host/?a+b=%2B&=x&k",

@@ -121,7 +121,6 @@ def test_unencodable_query_key_replaces_url_whole() -> None:
     assert client._redacted("https://api.example.org/x?\udcff=s3cret") == "<a URL that cannot be parsed>"
 
 
-@pytest.mark.xfail(strict=True, reason="IPvFuture host brackets are lost by both redactors")
 @pytest.mark.parametrize(
     ("url", "client_shown", "lfx_shown"),
     [
