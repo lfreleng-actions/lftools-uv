@@ -44,20 +44,15 @@ class ZulipGroup(TyperGroup):
     """Guard Zulip group parse failures without blocking group help."""
 
     def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
-        if ctx.resilient_parsing or not args:
-            parsed_args: list[str] = super().parse_args(ctx, args)
-            return parsed_args
-        parser = self.make_parser(ctx)
-        try:
-            opts, _, param_order = parser.parse_args(args=list(args))
-        except UsageError:
-            if not zulip_cli.zulip_available():
-                _missing_extra_exit()
-            raise
-        if _help_requested(opts, param_order):
-            parsed_args = super().parse_args(ctx, args)
-            return parsed_args
-        parsed_args = super().parse_args(ctx, args)
+        if not ctx.resilient_parsing and args:
+            parser = self.make_parser(ctx)
+            try:
+                parser.parse_args(args=list(args))
+            except UsageError:
+                if not zulip_cli.zulip_available():
+                    _missing_extra_exit()
+                raise
+        parsed_args: list[str] = super().parse_args(ctx, args)
         return parsed_args
 
     def resolve_command(
@@ -78,19 +73,17 @@ class ZulipCommand(TyperCommand):
     """Guard Zulip command execution without blocking command help."""
 
     def parse_args(self, ctx: Any, args: list[str]) -> list[str]:
-        if ctx.resilient_parsing:
-            parsed_args: list[str] = super().parse_args(ctx, args)
-            return parsed_args
-        parser = self.make_parser(ctx)
-        try:
-            opts, _, param_order = parser.parse_args(args=list(args))
-        except UsageError:
-            if not zulip_cli.zulip_available():
+        if not ctx.resilient_parsing:
+            parser = self.make_parser(ctx)
+            try:
+                opts, _, param_order = parser.parse_args(args=list(args))
+            except UsageError:
+                if not zulip_cli.zulip_available():
+                    _missing_extra_exit()
+                raise
+            if not _help_requested(opts, param_order) and not zulip_cli.zulip_available():
                 _missing_extra_exit()
-            raise
-        if not _help_requested(opts, param_order) and not zulip_cli.zulip_available():
-            _missing_extra_exit()
-        parsed_args = super().parse_args(ctx, args)
+        parsed_args: list[str] = super().parse_args(ctx, args)
         return parsed_args
 
     def invoke(self, ctx: Any) -> Any:
